@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+    <title>数学题库工作台｜进阶增强版‑错题本+统计+Word导出</title>
+    <script src="https://cdn.jsdelivr.net/npm/tailwindcss@3.4.16/dist/tailwind.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mindmap@1.1.1/dist/mindmap.min.js"></script>
+    <script src="https://cdn.geogebra.org/apps/deployggb.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.10/build/pdfmake.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.10/build/vfs_fonts.js"></script>
+    <!-- docx导出库 -->
+    <script src="https://cdn.jsdelivr.net/npm/docx@8.2.4/build/docx.browser.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {inlineMath: [['$', '$'], ['\\(', '\\)']]},
+            svg: {fontCache:'global'},
+            startup: {
+                pageReady: () => MathJax.startup.defaultPageReady()
+            }
+        };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+    <style>
+        * {box-sizing: border-box;}
+        html{font-size:16px;}
+        html.dark{color-scheme:dark;}
+        .scroll-h{overflow-x:auto;}
+        .mindmap-wrap{height:380px;border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;position:relative;}
+        .ggb-wrap{height:420px;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#fff;}
+        .ggb-mini-wrap{height:320px;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#fff;}
+        .tab-active{background-color:#2563eb;color:#fff;}
+        .modal{background:rgba(0,0,0,0.55);}
+        [v-cloak]{display:none;}
+        button{min-height:48px !important;min-width:48px;}
+        input,select,textarea{font-size:16px !important;}
+        .tag-chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;margin:2px;background:#dbeafe;color:#1e40af;}
+        .tag-chip-del{cursor:pointer;margin-left:4px;}
+        .stat-card{border-radius:8px;padding:12px;background:#eff6ff;}
+        .error-tag{background:#fee2e2;color:#b91c1c;}
+        .justify-between{display:flex;justify-content:space-between;}
+        .border-b{border-bottom:1px solid #e5e7eb;}
+        @media (max-width:1024px){
+            .mindmap-wrap{height:300px;}
+            .ggb-wrap{height:340px;}
+            .ggb-mini-wrap{height:260px;}
+        }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-900 dark:text-gray-100">
+<div id="app" class="max-w-[1600px] mx-auto p-3">
+    <header class="flex flex-wrap justify-between items-center gap-2 mb-4">
+        <h1 class="text-lg font-bold">📚数学题库工作台｜进阶增强版</h1>
+        <div class="flex flex-wrap gap-2">
+            <button onclick="toggleDark()" class="px-4 py-2 border rounded">🌓切换主题</button>
+            <button onclick="exportAllData()" class="px-4 py-2 border rounded">💾导出全部备份</button>
+            <button onclick="importData()" class="px-4 py-2 border rounded">📥导入备份</button>
+            <input type="file" id="importFileInput" accept=".json" class="hidden" onchange="onFileImport(event)">
+            <input type="file" id="batchQImportInput" accept=".json" class="hidden" onchange="batchQuestionImport(event)">
+        </div>
+    </header>
+
+    <div class="flex gap-1 overflow-x-auto pb-1 mb-4">
+        <button class="tab-btn px-4 py-3 rounded whitespace-nowrap" data-tab="mindmap" onclick="switchTab('mindmap')">🧠思维导图</button>
+        <button class="tab-btn px-4 py-3 rounded whitespace-nowrap" data-tab="ocr" onclick="switchTab('ocr')">📷OCR识别试题</button>
+        <button class="tab-btn px-4 py-3 rounded whitespace-nowrap" data-tab="geogebra" onclick="switchTab('geogebra')">🎨动态几何画板</button>
+        <button class="tab-btn px-4 py-3 rounded whitespace-nowrap" data-tab="question" onclick="switchTab('question')">📝题库管理</button>
+        <button class="tab-btn px-4 py-3 rounded whitespace-nowrap" data-tab="stat" onclick="switchTab('stat')">📊标签&难度统计</button>
+        <button class="tab-btn px-4 py-3 rounded whitespace-nowrap" data-tab="errorbook" onclick="switchTab('errorbook')">❌错题本</button>
+        <button class="tab-btn px-4 py-3 rounded whitespace-nowrap" data-tab="paper" onclick="switchTab('paper')">📄组卷&导出</button>
+        <button class="tab-btn px-4 py-3 rounded whitespace-nowrap" data-tab="student" onclick="switchTab('student')">✍学生答题模式</button>
+    </div>
+
+    <!--思维导图模块-->
+    <div class="tab-panel" id="panel-mindmap">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="lg:col-span-2">
+                <div class="mindmap-wrap" id="mindmapContainer"></div>
+                <div class="flex flex-wrap gap-2 mt-2">
+                    <button onclick="mindAddNode()" class="px-4 py-2 bg-blue-500 text-white rounded">新增子节点</button>
+                    <button onclick="mindDelNode()" class="px-4 py-2 bg-red-500 text-white rounded">删除节点</button>
+                    <button onclick="saveMindmap()" class="px-4 py-2 bg-green-500 text-white rounded">保存思维导图</button>
+                    <span class="text-sm text-gray-500 self-center">💡iPad：先点击选中节点再操作</span>
+                </div>
+            </div>
+            <div>
+                <h3 class="font-semibold">节点信息</h3>
+                <div id="mindNodeInfo" class="p-3 border rounded mt-2 min-h-[180px]">点击思维导图节点查看信息</div>
+                <button onclick="queryQuestionByMindNode()" class="mt-3 w-full py-3 bg-indigo-500 text-white rounded">提取该节点题目，去组卷</button>
+            </div>
+        </div>
+    </div>
+
+    <!--OCR模块-->
+    <div class="tab-panel hidden" id="panel-ocr">
+        <div class="grid lg:grid-cols-2 gap-6">
+            <div>
+                <h3 class="font-semibold mb-2">上传试卷图片识别<br><span class="text-sm text-orange-500">iPad自动压缩图片，长试卷建议分段识别</span></h3>
+                <input type="file" accept="image/*" class="mb-3" onchange="handleOcrImage(event)">
+                <div id="ocrPreviewBox" class="border rounded p-2 min-h-[180px]">图片预览区</div>
+                <div class="mt-3">
+                    <button onclick="runOCR()" id="ocrRunBtn" class="px-5 py-3 bg-blue-600 text-white rounded">开始识别图片文字</button>
+                    <span id="ocrStatus" class="ml-2 text-sm text-gray-500"></span>
+                </div>
+            </div>
+            <div>
+                <h3 class="font-semibold mb-2">识别结果（可直接编辑）</h3>
+                <textarea id="ocrResultText" class="w-full h-64 border rounded p-3"></textarea>
+                <div class="mt-3">
+                    <button onclick="createQFromOcr()" class="px-4 py-2 bg-green-600 text-white rounded">基于识别结果新建题目</button>
+                </div>
+                <p class="text-sm text-gray-400 mt-2">提示：几何图形复制到【动态几何画板】重新绘制</p>
+            </div>
+        </div>
+    </div>
+
+    <!--动态几何画板模块，扩充模板库-->
+    <div class="tab-panel hidden" id="panel-geogebra">
+        <div class="mb-2">
+            <h3 class="font-semibold">🎨动态几何画板（iPad触屏，模板库+动画演示）</h3>
+            <p class="text-sm text-gray-500">画点、线段、圆、多边形；拖动控制点做动态演示；导出图片&保存画板指令</p>
+        </div>
+        <div class="flex flex-wrap gap-2 mb-2">
+            <span class="text-sm self-center">快速模板：</span>
+            <button onclick="ggbLoadTemplate('triangle_rotate')" class="px-3 py-2 bg-sky-600 text-white rounded">三角形旋转</button>
+            <button onclick="ggbLoadTemplate('triangle_fold')" class="px-3 py-2 bg-sky-600 text-white rounded">三角形折叠</button>
+            <button onclick="ggbLoadTemplate('moving_point')" class="px-3 py-2 bg-sky-600 text-white rounded">线段动点</button>
+            <button onclick="ggbLoadTemplate('pythagoras')" class="px-3 py-2 bg-sky-600 text-white rounded">勾股定理</button>
+            <button onclick="ggbLoadTemplate('similar_tri')" class="px-3 py-2 bg-sky-600 text-white rounded">相似三角形</button>
+            <button onclick="ggbLoadTemplate('circle_tangent')" class="px-3 py-2 bg-sky-600 text-white rounded">圆切线</button>
+            <button onclick="ggbLoadTemplate('rect_fold')" class="px-3 py-2 bg-sky-600 text-white rounded">矩形折叠</button>
+            <button onclick="ggbLoadTemplate('quad_moving')" class="px-3 py-2 bg-sky-600 text-white rounded">动点四边形</button>
+            <button onclick="ggbLoadTemplate('similar_moving')" class="px-3 py-2 bg-sky-600 text-white rounded">动点相似</button>
+            <button onclick="ggbLoadTemplate('quad_func')" class="px-3 py-2 bg-sky-600 text-white rounded">二次函数</button>
+        </div>
+        <div class="ggb-wrap" id="ggbContainer"></div>
+        <div class="flex flex-wrap gap-2 mt-3">
+            <button onclick="ggbReset()" class="px-4 py-2 bg-gray-600 text-white rounded">清空画板</button>
+            <button onclick="ggbExportImage()" class="px-4 py-2 bg-emerald-600 text-white rounded">📷导出图形图片</button>
+            <button onclick="ggbGetScript()" class="px-4 py-2 bg-amber-600 text-white rounded">💾获取画板指令</button>
+            <button onclick="ggbPlayAnimation()" class="px-4 py-2 bg-indigo-600 text-white rounded">▶播放动画</button>
+            <button onclick="ggbStopAnimation()" class="px-4 py-2 bg-rose-600 text-white rounded">⏹停止动画</button>
+        </div>
+        <div class="mt-3 p-3 border rounded bg-gray-50 dark:bg-gray-800">
+            <h4 class="font-semibold mb-1">💡iPad操作小提示</h4>
+            <ul class="text-sm space-y-1 text-gray-600 dark:text-gray-300">
+                <li>1.触屏拖动控制点，图形实时变化做动态演示</li>
+                <li>2.选择模板一键载入标准初中几何案例，在此基础修改</li>
+                <li>3.【获取画板指令】复制保存，编辑题目粘贴，题目可还原动态画板</li>
+                <li>4.导出图片Markdown粘贴到题干，试卷打印显示静态图形</li>
+            </ul>
+        </div>
+    </div>
+
+    <!--题库管理，多标签、高级搜索+批量导入-->
+    <div class="tab-panel hidden" id="panel-question">
+        <div class="flex flex-wrap gap-2 mb-3">
+            <input placeholder="标签筛选(逗号分隔)" id="filterTags" class="border px-2 py-2 min-w-[140px]">
+            <select id="filterType" class="px-2 py-2">
+                <option value="">全部题型</option>
+                <option value="选择">选择题</option>
+                <option value="填空">填空题</option>
+                <option value="解答">解答题</option>
+                <option value="证明">证明题</option>
+            </select>
+            <select id="filterDiff" class="px-2 py-2">
+                <option value="">全部难度</option>
+                <option value="简单">简单</option>
+                <option value="中等">中等</option>
+                <option value="困难">困难</option>
+            </select>
+            <input placeholder="搜索题干关键词" id="qSearchInput" class="border px-2 py-2 flex-1 min-w-[140px]">
+            <button onclick="refreshQuestionList()" class="px-4 py-2 bg-blue-600 text-white rounded">筛选</button>
+            <button onclick="openQuestionModal()" class="px-4 py-2 bg-green-600 text-white rounded">➕新建题目</button>
+            <button onclick="document.getElementById('batchQImportInput').click()" class="px-4 py-2 bg-orange-600 text-white rounded">📥批量导入题目</button>
+        </div>
+        <div class="border rounded max-h-[420px] overflow-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-gray-100 dark:bg-gray-700 sticky top-0">
+                    <tr>
+                        <th class="p-2 text-left">题干</th>
+                        <th class="p-2 text-left">题型</th>
+                        <th class="p-2 text-left">标签</th>
+                        <th class="p-2 text-left">难度</th>
+                        <th class="p-2">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="qTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!--📊统计看板：标签统计、难度统计-->
+    <div class="tab-panel hidden" id="panel-stat">
+        <h2 class="text-lg font-bold mb-3">📊题库统计看板</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+            <div class="stat-card dark:bg-gray-700">
+                <div class="text-sm text-gray-600 dark:text-gray-300">总题目数量</div>
+                <div id="statTotal" class="text-2xl font-bold">0</div>
+            </div>
+            <div class="stat-card dark:bg-gray-700">
+                <div class="text-sm text-gray-600 dark:text-gray-300">错题数量</div>
+                <div id="statErrorCount" class="text-2xl font-bold text-red-600">0</div>
+            </div>
+            <div class="stat-card dark:bg-gray-700">
+                <div class="text-sm text-gray-600 dark:text-gray-300">标签总个数</div>
+                <div id="statTagDistinct" class="text-2xl font-bold">0</div>
+            </div>
+        </div>
+        <div class="grid lg:grid-cols-2 gap-4">
+            <div class="border rounded p-3">
+                <h3 class="font-semibold mb-2">🏷标签分布统计</h3>
+                <div id="statTagBox"></div>
+            </div>
+            <div class="border rounded p-3">
+                <h3 class="font-semibold mb-2">📈难度分布统计</h3>
+                <div id="statDiffBox"></div>
+            </div>
+        </div>
+        <div class="mt-3">
+            <button onclick="refreshStatPanel()" class="px-4 py-2 bg-blue-500 text-white rounded">刷新统计</button>
+        </div>
+    </div>
+
+    <!--❌错题本模块-->
+    <div class="tab-panel hidden" id="panel-errorbook">
+        <div class="flex flex-wrap gap-2 mb-3">
+            <input placeholder="错题搜索关键词" id="errorSearch" class="border px-2 py-2 min-w-[160px]">
+            <select id="errorFilterTag" class="px-2 py-2">
+                <option value="">全部标签</option>
+            </select>
+            <button onclick="refreshErrorBook()" class="px-4 py-2 bg-blue-600 text-white rounded">筛选错题</button>
+            <button onclick="addAllErrorToPaper()" class="px-4 py-2 bg-green-600 text-white rounded">全部错题加入试卷</button>
+            <button onclick="clearAllError()" class="px-4 py-2 bg-red-600 text-white rounded">清空错题本</button>
+        </div>
+        <div class="border rounded max-h-[440px] overflow-auto">
+            <table class="w-full text-sm">
+                <thead class="bg-gray-100 dark:bg-gray-700 sticky top-0">
+                    <tr>
+                        <th class="p-2 text-left">题干</th>
+                        <th class="p-2 text-left">题型</th>
+                        <th class="p-2 text-left">标签</th>
+                        <th class="p-2">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="errorBookBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!--组卷模块，增加Word(docx)导出按钮-->
+    <div class="tab-panel hidden" id="panel-paper">
+        <div class="grid lg:grid-cols-2 gap-4">
+            <div>
+                <h3 class="font-semibold">待选题目（从思维导图/题库/错题本添加）</h3>
+                <div id="paperBox" class="border rounded p-3 min-h-[260px] max-h-[360px] overflow-auto"></div>
+            </div>
+            <div>
+                <h3 class="font-semibold">试卷输出文本</h3>
+                <textarea id="paperOutput" class="w-full h-[340px] border rounded p-3"></textarea>
+                <div class="mt-3 flex flex-wrap gap-2">
+                    <button onclick="genPaperMarkdown()" class="px-4 py-2 bg-blue-600 text-white rounded">生成试卷文本</button>
+                    <button onclick="copyPaper()" class="px-4 py-2 bg-green-600 text-white rounded">复制试卷</button>
+                    <button onclick="exportPaperPdf()" class="px-4 py-2 bg-red-600 text-white rounded">📄导出PDF试卷</button>
+                    <button onclick="exportPaperDocx()" class="px-4 py-2 bg-indigo-600 text-white rounded">📃导出Word(DOCX)</button>
+                    <button onclick="clearPaperList()" class="px-4 py-2 bg-gray-600 text-white rounded">清空试卷</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!--学生答题模式-->
+    <div class="tab-panel hidden" id="panel-student">
+        <div class="flex flex-wrap gap-2 mb-3">
+            <button onclick="loadPaperToStudent()" class="px-4 py-2 bg-blue-600 text-white rounded">加载当前试卷题目</button>
+            <button onclick="studentShowAnswer()" class="px-4 py-2 bg-amber-600 text-white rounded">显示答案解析</button>
+            <button onclick="studentHideAnswer()" class="px-4 py-2 bg-gray-600 text-white rounded">隐藏答案解析</button>
+            <button onclick="studentAddError()" class="px-4 py-2 bg-red-600 text-white rounded">❌加入错题本</button>
+            <button onclick="studentPrev()" class="px-4 py-2 bg-indigo-600 text-white rounded">上一题</button>
+            <button onclick="studentNext()" class="px-4 py-2 bg-indigo-600 text-white rounded">下一题</button>
+        </div>
+        <div class="grid lg:grid-cols-2 gap-4">
+            <div>
+                <div class="font-semibold mb-2">答题区 <span id="studentPageInfo"></span></div>
+                <div id="studentBodyBox" class="border rounded p-4 min-h-[220px]"></div>
+                <div id="studentAnswerBox" class="border rounded p-4 mt-3 bg-amber-50 dark:bg-amber-900 hidden"></div>
+            </div>
+            <div>
+                <div class="font-semibold mb-2">动态几何演示</div>
+                <div id="studentGgbBox" class="ggb-mini-wrap"></div>
+                <div class="flex gap-2 mt-2">
+                    <button onclick="studentPlayAnimate()" class="px-3 py-2 bg-indigo-600 text-white rounded">▶播放动画</button>
+                    <button onclick="studentStopAnimate()" class="px-3 py-2 bg-rose-600 text-white rounded">⏹停止动画</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!--编辑题目弹窗，多标签输入+画板指令存储-->
+    <div id="questionModal" class="modal fixed inset-0 hidden flex items-center justify-center z-50 p-2">
+        <div class="bg-white dark:bg-gray-800 w-full max-w-[720px] rounded-lg p-4 max-h-[90vh] overflow-auto">
+            <h2 class="text-lg font-bold mb-3">编辑题目（多标签+几何画板指令）</h2>
+            <input type="hidden" id="editQid">
+            <div class="grid gap-3">
+                <div>
+                    <label>题干（支持$公式$，可粘贴图片）</label>
+                    <textarea id="editBody" class="w-full border rounded p-3 h-28"></textarea>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                    <div>
+                        <label>题型</label>
+                        <select id="editType" class="w-full border p-3">
+                            <option value="选择">选择题</option>
+                            <option value="填空">填空题</option>
+                            <option value="解答">解答题</option>
+                            <option value="证明">证明题</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>难度</label>
+                        <select id="editDiff" class="w-full border p-3">
+                            <option value="简单">简单</option>
+                            <option value="中等">中等</option>
+                            <option value="困难">困难</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>标签（逗号分隔多个标签）</label>
+                        <input id="editTags" class="w-full border p-3" placeholder="因式分解,三角形,动点">
+                    </div>
+                </div>
+                <div>
+                    <label>参考答案</label>
+                    <textarea id="editAnswer" class="w-full border rounded p-3 h-20"></textarea>
+                </div>
+                <div>
+                    <label>解析</label>
+                    <textarea id="editAnaly" class="w-full border rounded p-3 h-20"></textarea>
+                </div>
+                <div>
+                    <label>GeoGebra画板指令（从画板复制填入，可还原动态图）</label>
+                    <textarea id="editGgbScript" class="w-full border rounded p-3 h-16" placeholder="粘贴画板指令，留空则无动态画板"></textarea>
+                </div>
+                <div class="flex justify-end gap-3 mt-2">
+                    <button onclick="closeQuestionModal()" class="px-5 py-3 border rounded">取消</button>
+                    <button onclick="saveQuestion()" class="px-5 py-3 bg-blue-600 text-white rounded">保存题目</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!--题目预览弹窗：内置迷你动态画板-->
+    <div id="previewModal" class="modal fixed inset-0 hidden flex items-center justify-center z-50 p-2">
+        <div class="bg-white dark:bg-gray-800 w-full max-w-[760px] rounded-lg p-4 max-h-[90vh] overflow-auto">
+            <h2 class="text-lg font-bold mb-3">题目预览（动态几何演示）</h2>
+            <div id="previewBody" class="mb-3"></div>
+            <div id="previewGgbBox" class="ggb-mini-wrap mb-3"></div>
+            <div class="flex justify-end gap-2">
+                <button onclick="previewPlayAnimate()" class="px-4 py-2 bg-indigo-600 text-white rounded">▶播放动画</button>
+                <button onclick="previewStopAnimate()" class="px-4 py-2 bg-rose-600 text-white rounded">⏹停止动画</button>
+                <button onclick="closePreviewModal()" class="px-5 py-3 border rounded">关闭</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const DB_KEY_QUESTIONS = "math_workbench_questions";
+const DB_KEY_MINDMAP = "math_workbench_mindmap";
+const DB_KEY_ERROR = "math_workbench_errorbook";
+let questionList = JSON.parse(localStorage.getItem(DB_KEY_QUESTIONS)||"[]");
+let mindData = JSON.parse(localStorage.getItem(DB_KEY_MINDMAP)||JSON.stringify({
+    root:{text:"初中数学",children:[
+        {text:"代数运算",children:[{text:"因式分解"},{text:"整式运算"}]},
+        {text:"几何",children:[{text:"三角形"},{text:"四边形"}]},
+        {text:"函数",children:[{text:"一次函数"},{text:"二次函数"}]}
+    ]}
+}));
+let errorBook = JSON.parse(localStorage.getItem(DB_KEY_ERROR)||"[]");
+let paperQueue = [];
+let selectedMindNode = null;
+let mindIns = null;
+let ggbApp = null;
+let previewGgbApp = null;
+let studentGgbApp = null;
+let studentIndex = 0;
+let studentQList = [];
+let tempOcrImage = null;
+
+//扩充GeoGebra预置模板脚本库
+const ggbTemplateLib = {
+    triangle_rotate:`SetPerspective("T")
+A = (0,0)
+B = (3,0)
+C = (1,2)
+poly = Polygon(A,B,C)
+rotAngle = Slider(0, 2*pi, 0.01)
+rotPoly = Rotate(poly, rotAngle, A)`,
+    triangle_fold:`A=(0,0)
+B=(5,0)
+C=(2,4)
+poly=Polygon(A,B,C)
+t=Slider(0,1,0.01)
+foldLine=Segment((2.5,0), (2,4))
+foldTri=Reflect(poly, foldLine)`,
+    moving_point:`A=(0,0)
+B=(6,0)
+seg=Segment(A,B)
+t=Slider(0,1,0.01)
+P = t*B + (1-t)*A`,
+    pythagoras:`A=(0,0)
+B=(4,0)
+C=(4,3)
+Polygon(A,B,C)
+Polygon(A, (0,4), B)
+Polygon(B, B+(0,3), C)
+Polygon(C, C-(4,0), A)`,
+    similar_tri:`A=(0,0)
+B=(5,0)
+C=(2,4)
+k=Slider(0.3,2,0.01)
+A1=(7,0)
+B1=A1 + k*(B-A)
+C1=A1 + k*(C-A)
+Polygon(A,B,C)
+Polygon(A1,B1,C1)`,
+    circle_tangent:`O=(2,2)
+r=Slider(1,3,0.1)
+c=Circle(O,r)
+P=(6,0)
+t1=Tangent(P,c)`,
+    rect_fold:`A=(0,0)
+B=(6,0)
+C=(6,4)
+D=(0,4)
+rect=Polygon(A,B,C,D)
+t=Slider(0,1,0.01)
+foldSeg=Segment(B,D)
+foldRect=Reflect(rect,foldSeg)`,
+    quad_moving:`A=(0,0)
+B=(8,0)
+t1=Slider(0,1,0.01)
+t2=Slider(0,1,0.01)
+P = t1*B
+Q = t2*(0,5)
+Polygon(A,B,P,Q)`,
+    similar_moving:`A=(0,0)
+B=(6,0)
+C=(3,5)
+t=Slider(0,1,0.01)
+S = t*B
+T = t*C
+Polygon(A,B,C)
+Polygon(A,S,T)`,
+    quad_func:`f(x)=0.3x²-2x+1
+Slider(a,-2,2,0.1)
+g(x)=a x²-2x+1
+Plot(g,-5,8)`
+};
+
+//主画板初始化
+function initGeoGebra(){
+    const params = {
+        "appName":"classic",
+        "width":"100%",
+        "height":"100%",
+        "showToolBar":true,
+        "borderColor":"#FFFFFF",
+        "borderRadius":"8px",
+        "showAlgebraInput":false,
+        "showMenuBar":false,
+        "allowStyleBar":true,
+        "enable3d":false,
+        "perspective":"A",
+        "appletOnLoad":function(api){ggbApp = api;},
+        "language":"zh-CN"
+    };
+    const app = new GGBApplet(params,true);
+    app.inject("ggbContainer");
+}
+function ggbReset(){
+    if(!ggbApp){alert("画板尚未加载完成，请稍等");return;}
+    ggbApp.reset();
+}
+function ggbLoadTemplate(key){
+    if(!ggbApp){alert("画板未就绪");return;}
+    ggbApp.reset();
+    const script = ggbTemplateLib[key];
+    ggbApp.evalCommand(script);
+}
+function ggbExportImage(){
+    if(!ggbApp){alert("画板未就绪");return;}
+    const pngUrl = ggbApp.getPNGBase64(2,false);
+    const mdText = `![几何图](${pngUrl})`;
+    if(navigator.clipboard){
+        navigator.clipboard.writeText(mdText).then(()=>{
+            alert("图片Markdown格式已复制剪贴板！粘贴到题目题干");
+        }).catch(()=>{prompt("复制失败，请手动复制",mdText);});
+    }else{
+        prompt("复制失败，请手动复制",mdText);
+    }
+}
+function ggbGetScript(){
+    if(!ggbApp) return alert("画板未就绪");
+    const script = ggbApp.getXML();
+    if(navigator.clipboard){
+        navigator.clipboard.writeText(script).then(()=>alert("画板原始指令已复制！粘贴到题目【GeoGebra画板指令】输入框保存"));
+    }else{
+        prompt("复制失败，请手动复制",script);
+    }
+}
+function ggbPlayAnimation(){
+    if(!ggbApp) return;
+    ggbApp.setAnimationSpeed(1);
+    ggbApp.startAnimation();
+}
+function ggbStopAnimation(){
+    if(!ggbApp) return;
+    ggbApp.stopAnimation();
+}
+
+//图片压缩
+async function compressImage(file,maxSide=1200){
+    return new Promise(resolve=>{
+        const img=new Image();
+        img.onload=()=>{
+            let w=img.width,h=img.height;
+            if(w>maxSide||h>maxSide){
+                const s=Math.min(maxSide/w,maxSide/h);
+                w=Math.floor(w*s);h=Math.floor(h*s);
+            }
+            const c=document.createElement("canvas");
+            c.width=w;c.height=h;
+            c.getContext("2d").drawImage(img,0,0,w,h);
+            c.toBlob(b=>resolve(new File([b],file.name,{type:"image/jpeg"})),"image/jpeg",0.82);
+        }
+        img.src=URL.createObjectURL(file);
+    })
+}
+
+//标签页切换
+function switchTab(tabName){
+    document.querySelectorAll(".tab-panel").forEach(p=>p.classList.add("hidden"));
+    document.getElementById("panel-"+tabName).classList.remove("hidden");
+    document.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("tab-active"));
+    const activeBtn = document.querySelector(`[data-tab="${tabName}"]`);
+    if(activeBtn) activeBtn.classList.add("tab-active");
+    if(tabName==="mindmap") setTimeout(renderMind,120);
+    if(tabName==="geogebra"&&!ggbApp) setTimeout(initGeoGebra,200);
+    if(tabName==="question") refreshQuestionList();
+    if(tabName==="stat") refreshStatPanel();
+    if(tabName==="errorbook") refreshErrorBook();
+}
+
+//思维导图
+function renderMind(){
+    const container = document.getElementById("mindmapContainer");
+    container.innerHTML = "";
+    mindIns = new Mindmap({
+        container:container,
+        data:mindData,
+        onClickNode:function(node){
+            selectedMindNode = node;
+            document.getElementById("mindNodeInfo").innerText = "节点："+(node.text||"");
+        }
+    });
+}
+function mindAddNode(){
+    if(!selectedMindNode){alert("请先选中一个节点");return;}
+    if(!selectedMindNode.children) selectedMindNode.children=[];
+    selectedMindNode.children.push({text:"新节点"});
+    saveMindmap();renderMind();
+}
+function mindDelNode(){
+    if(!selectedMindNode){alert("请先选中一个节点");return;}
+    if(!selectedMindNode.parent) return alert("根节点不能删除");
+    const arr = selectedMindNode.parent.children;
+    const idx = arr.indexOf(selectedMindNode);
+    if(idx>-1) arr.splice(idx,1);
+    selectedMindNode=null;
+    saveMindmap();renderMind();
+}
+function saveMindmap(){
+    localStorage.setItem(DB_KEY_MINDMAP,JSON.stringify(mindData));
+    alert("思维导图已保存");
+}
+
+function queryQuestionByMindNode(){
+    if(!selectedMindNode){alert("请先选中知识点节点");return;}
+    const tag = selectedMindNode.text;
+    const filter = questionList.filter(q=>q.tags&&q.tags.includes(tag));
+    filter.forEach(q=>{if(!paperQueue.find(x=>x.id===q.id)) paperQueue.push(q);});
+    renderPaperBox();switchTab("paper");
+}
+
+//OCR
+async function handleOcrImage(e){
+    const file = e.target.files[0];
+    if(!file)return;
+    tempOcrImage = await compressImage(file);
+    const box = document.getElementById("ocrPreviewBox");
+    box.innerHTML = `<img src="${URL.createObjectURL(tempOcrImage)}" style="max-width:100%;max-height:220px;">`;
+}
+async function runOCR(){
+    if(!tempOcrImage){alert("请先上传图片");return;}
+    const statusDom = document.getElementById("ocrStatus");
+    statusDom.innerText="识别中…iPad会慢一些，请耐心等待";
+    const res = await Tesseract.recognize(tempOcrImage,'chi_sim+eng');
+    document.getElementById("ocrResultText").value = res.data.text;
+    statusDom.innerText="识别完成";
+}
+function createQFromOcr(){
+    const txt = document.getElementById("ocrResultText").value.trim();
+    if(!txt){alert("识别结果为空");return;}
+    openQuestionModal();
+    document.getElementById("editBody").value = txt;
+}
+
+//题库CRUD 多标签改造
+function genQid(){return "q_"+Date.now()+"_"+Math.random().toString(36).slice(2);}
+function refreshQuestionList(){
+    const typeVal = document.getElementById("filterType").value;
+    const diffVal = document.getElementById("filterDiff").value;
+    const searchVal = document.getElementById("qSearchInput").value.toLowerCase();
+    const filterTagStr = document.getElementById("filterTags").value.trim();
+    let filterTagArr = filterTagStr?filterTagStr.split(",").map(s=>s.trim()).filter(s=>s):[];
+
+    let list = [...questionList];
+    if(typeVal) list = list.filter(x=>x.type===typeVal);
+    if(diffVal) list = list.filter(x=>x.diff===diffVal);
+    if(searchVal) list = list.filter(x=>x.body.toLowerCase().includes(searchVal));
+    if(filterTagArr.length>0){
+        list = list.filter(q=>{
+            if(!q.tags) return false;
+            return filterTagArr.some(t=>q.tags.includes(t));
+        })
+    }
+
+    const tbody = document.getElementById("qTableBody");
+    tbody.innerHTML="";
+    list.forEach(q=>{
+        const tr = document.createElement("tr");
+        tr.className="border-b";
+        let tagHtml = "";
+        if(q.tags&&Array.isArray(q.tags)){
+            q.tags.forEach(t=>tagHtml+=`<span class="tag-chip">${t}</span>`)
+        }
+        const isErr = errorBook.includes(q.id);
+        tr.innerHTML=`
+        <td class="p-2 max-w-[240px] truncate">${isErr?'🔴':''}${q.body.slice(0,60)}</td>
+        <td class="p-2">${q.type}</td>
+        <td class="p-2">${tagHtml}</td>
+        <td class="p-2">${q.diff}</td>
+        <td class="p-2">
+            <button onclick="previewQuestion('${q.id}')" class="text-purple-600">预览</button>
+            <button onclick="editQuestion('${q.id}')" class="text-blue-600 ml-1">编辑</button>
+            <button onclick="delQuestion('${q.id}')" class="text-red-600 ml-1">删除</button>
+            <button onclick="addQToPaper('${q.id}')" class="text-green-600 ml-1">加入试卷</button>
+            <button onclick="pushError('${q.id}')" class="text-red-500 ml-1">错题</button>
+        </td>`;
+        tbody.appendChild(tr);
+    });
+}
+function openQuestionModal(){
+    document.getElementById("questionModal").classList.remove("hidden");
+    document.getElementById("editQid").value="";
+    document.getElementById("editBody").value="";
+    document.getElementById("editType").value="选择";
+    document.getElementById("editDiff").value="中等";
+    document.getElementById("editTags").value="";
+    document.getElementById("editAnswer").value="";
+    document.getElementById("editAnaly").value="";
+    document.getElementById("editGgbScript").value="";
+}
+function closeQuestionModal(){document.getElementById("questionModal").classList.add("hidden");}
+function saveQuestion(){
+    const qid = document.getElementById("editQid").value;
+    const body = document.getElementById("editBody").value.trim();
+    const type = document.getElementById("editType").value;
+    const diff = document.getElementById("editDiff").value;
+    const tagStr = document.getElementById("editTags").value.trim();
+    const tags = tagStr ? tagStr.split(",").map(s=>s.trim()).filter(s=>s) : [];
+    const answer = document.getElementById("editAnswer").value.trim();
+    const analy = document.getElementById("editAnaly").value.trim();
+    const ggbScript = document.getElementById("editGgbScript").value.trim();
+    if(!body){alert("题干不能为空");return;}
+    if(qid){
+        const idx = questionList.findIndex(x=>x.id===qid);
+        if(idx!==-1){
+            questionList[idx]={...questionList[idx],body,type,diff,tags,answer,analy,ggbScript};
+        }
+    }else{
+        questionList.push({id:genQid(),body,type,diff,tags,answer,analy,ggbScript});
+    }
+    localStorage.setItem(DB_KEY_QUESTIONS,JSON.stringify(questionList));
+    closeQuestionModal();refreshQuestionList();
+}
+function editQuestion(id){
+    const q = questionList.find(x=>x.id===id);
+    if(!q)return;
+    openQuestionModal();
+    document.getElementById("editQid").value = q.id;
+    document.getElementById("editBody").value = q.body;
+    document.getElementById("editType").value = q.type;
+    document.getElementById("editDiff").value = q.diff;
+    document.getElementById("editTags").value = q.tags ? q.tags.join(",") : "";
+    document.getElementById("editAnswer").value = q.answer;
+    document.getElementById("editAnaly").value = q.analy;
+    document.getElementById("editGgbScript").value = q.ggbScript||"";
+}
+function delQuestion(id){
+    if(!confirm("确定删除该题目？"))return;
+    questionList = questionList.filter(x=>x.id!==id);
+    errorBook = errorBook.filter(eid=>eid!==id);
+    localStorage.setItem(DB_KEY_QUESTIONS,JSON.stringify(questionList));
+    localStorage.setItem(DB_KEY_ERROR,JSON.stringify(errorBook));
+    refreshQuestionList();
+}
+function addQToPaper(id){
+    const q = questionList.find(x=>x.id===id);
+    if(!q)return;
+    if(!paperQueue.find(x=>x.id===q.id)) paperQueue.push(q);
+    renderPaperBox();switchTab("paper");
+}
+
+//题目预览弹窗（内置迷你画板）
+let previewCurrentQ = null;
+function previewQuestion(id){
+    const q = questionList.find(x=>x.id===id);
+    if(!q)return;
+    previewCurrentQ = q;
+    document.getElementById("previewBody").innerText = q.body;
+    document.getElementById("previewModal").classList.remove("hidden");
+    const box = document.getElementById("previewGgbBox");
+    box.innerHTML = "";
+    if(q.ggbScript){
+        const previewParams = {
+            appName:"classic",width:"100%",height:"100%",showToolBar:true,showMenuBar:false,allowStyleBar:true,appletOnLoad(api=>{
+                previewGgbApp = api;
+                api.setXML(q.ggbScript);
+            }),language:"zh-CN"
+        };
+        const previewApp = new GGBApplet(previewParams,true);
+        previewApp.inject("previewGgbBox");
+    }else{
+        box.innerText = "该题目没有保存动态几何画板指令";
+    }
+    MathJax.typesetPromise();
+}
+function previewPlayAnimate(){if(previewGgbApp){previewGgbApp.startAnimation();}}
+function previewStopAnimate(){if(previewGgbApp){previewGgbApp.stopAnimation();}}
+function closePreviewModal(){
+    document.getElementById("previewModal").classList.add("hidden");
+    previewCurrentQ=null;previewGgbApp=null;
+}
+
+//📊统计看板
+function refreshStatPanel(){
+    const total = questionList.length;
+    const errCnt = errorBook.length;
+    //标签统计
+    const tagCount = {};
+    questionList.forEach(q=>{
+        if(q.tags&&q.tags.length>0){
+            q.tags.forEach(t=>{tagCount[t]=(tagCount[t]||0)+1;})
+        }
+    });
+    const tagArr = Object.entries(tagCount).sort((a,b)=>b[1]-a[1]);
+    const diffCount={简单:0,中等:0,困难:0};
+    questionList.forEach(q=>{diffCount[q.diff]=(diffCount[q.diff]||0)+1;});
+
+    document.getElementById("statTotal").innerText = total;
+    document.getElementById("statErrorCount").innerText = errCnt;
+    document.getElementById("statTagDistinct").innerText = tagArr.length;
+
+    let tagHtml = "";
+    tagArr.forEach(([tag,cnt])=>{
+        tagHtml += `<div class="flex justify-between py-1 border-b"><span>${tag}</span><span>${cnt}题</span></div>`;
+    });
+    document.getElementById("statTagBox").innerHTML = tagHtml||"<div>暂无标签数据</div>";
+
+    let diffHtml = "";
+    Object.entries(diffCount).forEach(([d,cnt])=>{
+        diffHtml += `<div class="flex justify-between py-1 border-b"><span>${d}</span><span>${cnt}题</span></div>`;
+    });
+    document.getElementById("statDiffBox").innerHTML = diffHtml;
+}
+
+//❌错题本
+function pushError(qid){
+    if(!errorBook.includes(qid)){
+        errorBook.push(qid);
+        localStorage.setItem(DB_KEY_ERROR,JSON.stringify(errorBook));
+        alert("已加入错题本");
+        refreshQuestionList();
+    }else{
+        alert("已经在错题本");
+    }
+}
+function removeError(qid){
+    errorBook = errorBook.filter(e=>e!==qid);
+    localStorage.setItem(DB_KEY_ERROR,JSON.stringify(errorBook));
+    refreshErrorBook();refreshQuestionList();
+}
+function clearAllError(){
+    if(!confirm("确定清空全部错题？"))return;
+    errorBook=[];
+    localStorage.setItem(DB_KEY_ERROR,JSON.stringify(errorBook));
+    refreshErrorBook();
+}
+function addAllErrorToPaper(){
+    errorBook.forEach(id=>{
+        const q = questionList.find(x=>x.id===id);
+        if(q&&!paperQueue.find(p=>p.id===q.id)) paperQueue.push(q);
+    });
+    renderPaperBox();switchTab("paper");
+}
+function refreshErrorBook(){
+    const searchTxt = document.getElementById("errorSearch").value.toLowerCase();
+    const selectTag = document.getElementById("errorFilterTag").value;
+    //填充下拉选项
+    const allTags = new Set();
+    questionList.forEach(q=>{if(q.tags) q.tags.forEach(t=>allTags.add(t));});
+    const sel = document.getElementById("errorFilterTag");
+    sel.innerHTML = `<option value="">全部标签</option>`;
+    [...allTags].forEach(t=>sel.innerHTML+=`<option value="${t}">${t}</option>`);
+
+    let errQList = errorBook.map(id=>questionList.find(q=>q.id===id)).filter(Boolean);
+    if(searchTxt){
+        errQList = errQList.filter(q=>q.body.toLowerCase().includes(searchTxt));
+    }
+    if(selectTag){
+        errQList = errQList.filter(q=>q.tags&&q.tags.includes(selectTag));
+    }
+    const tbody = document.getElementById("errorBookBody");
+    tbody.innerHTML="";
+    errQList.forEach(q=>{
+        let tagHtml = "";
+        if(q.tags) q.tags.forEach(t=>tagHtml+=`<span class="tag-chip error-tag">${t}</span>`);
+        const tr = document.createElement("tr");
+        tr.className="border-b";
+        tr.innerHTML=`
+        <td class="p-2 max-w-[240px] truncate">${q.body.slice(0,70)}</td>
+        <td class="p-2">${q.type}</td>
+        <td class="p-2">${tagHtml}</td>
+        <td class="p-2">
+            <button onclick="previewQuestion('${q.id}')" class="text-purple-600">预览</button>
+            <button onclick="addQToPaper('${q.id}')" class="text-green-600 ml-1">加入试卷</button>
+            <button onclick="removeError('${q.id}')" class="text-red-600 ml-1">移出错题</button>
+        </td>`;
+        tbody.appendChild(tr);
+    })
+}
+
+//组卷
+function renderPaperBox(){
+    const box = document.getElementById("paperBox");
+    box.innerHTML="";
+    paperQueue.forEach((q,i)=>{
+        const div = document.createElement("div");
+        div.className="border p-2 mb-2 rounded";
+        div.innerHTML=`
+        <div>${i+1}. ${q.body.slice(0,80)}</div>
+        <button onclick="removePaperItem('${q.id}')" class="text-red-500 text-sm mt-1">移除</button>`;
+        box.appendChild(div);
+    })
+}
+function removePaperItem(id){paperQueue = paperQueue.filter(x=>x.id!==id);renderPaperBox();}
+function genPaperMarkdown(){
+    let md="#试卷\n\n";
+    paperQueue.forEach((q,i)=>{
+        const tagStr = q.tags ? q.tags.join(" / ") : "";
+        md += `### ${i+1}.【${q.type}｜${q.diff}｜${tagStr}】${q.body}\n\n
